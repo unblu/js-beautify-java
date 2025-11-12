@@ -166,7 +166,7 @@ class Tokenizer extends io.beautifier.core.Tokenizer<Tokenizer.TOKEN, Token> {
 			this.html_comment_end = pattern_reader.matching(Pattern.compile("-->"));
 			this.include = pattern_reader.starting_with(Pattern.compile("#include")).until_after(Acorn.lineBreak);
 			this.shebang = pattern_reader.starting_with(Pattern.compile("#!")).until_after(Acorn.lineBreak);
-			this.xml = pattern_reader.matching(Pattern.compile("[\\s\\S]*?<(/?)([-a-zA-Z:0-9_.]+|\\{[^}]+?}|!\\[CDATA\\[[^\\]]*?\\]\\]|)(\\s*\\{[^}]+?}|\\s+[-a-zA-Z:0-9_.]+|\\s+[-a-zA-Z:0-9_.]+\\s*=\\s*('[^']*'|\"[^\"]*\"|\\{([^{}]|\\{[^}]+?})+?}))*\\s*(/?)\\s*>"));
+			this.xml = pattern_reader.matching(Pattern.compile("[\\s\\S]*?<(/?)([-a-zA-Z:0-9_.]+|\\{[^}]+?\\}|!\\[CDATA\\[[^\\]]*?\\]\\]|)(\\s*\\{[^}]+?\\}|\\s+[-a-zA-Z:0-9_.]+|\\s+[-a-zA-Z:0-9_.]+\\s*=\\s*('[^']*'|\"[^\"]*\"|\\{([^{}]|\\{[^}]+?})+?}))*\\s*(/?)\\s*>"));
 			this.single_quote = templatable.until(Pattern.compile("['\\\\\n\r\u2028\u2029]"));
 			this.double_quote = templatable.until(Pattern.compile("[\"\\\\\n\r\u2028\u2029]"));
 			this.template_text = templatable.until(Pattern.compile("[`\\$]"));
@@ -456,7 +456,7 @@ class Tokenizer extends io.beautifier.core.Tokenizer<Tokenizer.TOKEN, Token> {
 		// regex and xml can only appear in specific locations during parsing
 		return (previous_token.type == TOKEN.RESERVED && in_array(previous_token.text, new String @NonNull[] { "return", "case", "throw", "else", "do", "typeof", "yield" })) ||
 			(previous_token.type == TOKEN.END_EXPR && ")".equals(previous_token.text) &&
-			previous_token.opened.previous.type == TOKEN.RESERVED && in_array(previous_token.opened.previous.text, "if", "while", "for")) ||
+			previous_token.opened != null && previous_token.opened.previous.type == TOKEN.RESERVED && in_array(previous_token.opened.previous.text, "if", "while", "for")) ||
 			(EnumSet.of(TOKEN.COMMENT, TOKEN.START_EXPR, TOKEN.START_BLOCK, TOKEN.START,
 			TOKEN.END_BLOCK, TOKEN.OPERATOR, TOKEN.EQUALS, TOKEN.EOF, TOKEN.SEMICOLON, TOKEN.COMMA).contains(previous_token.type)
 			);
@@ -568,6 +568,9 @@ class Tokenizer extends io.beautifier.core.Tokenizer<Tokenizer.TOKEN, Token> {
 					matched = input_scan.match(Pattern.compile("x([0-9A-Fa-f]{2})"));
 				} else if ("u".equals(input_scan.peek())) {
 					matched = input_scan.match(Pattern.compile("u([0-9A-Fa-f]{4})"));
+					if (matched == null) {
+						matched = input_scan.match(Pattern.compile("u\\{([0-9A-Fa-f]+)\\}"));
+					}
 				} else {
 					out.append('\\');
 					if (input_scan.hasNext()) {
@@ -592,7 +595,10 @@ class Tokenizer extends io.beautifier.core.Tokenizer<Tokenizer.TOKEN, Token> {
 					// leave 0x00...0x1f escaped
 					out.append('\\');
 					out.append(matched.group());
-					continue;
+				} else if (escaped > 0x10FFFF) {
+					// If the escape sequence is out of bounds, keep the original sequence and continue conversion
+					out.append('\\');
+					out.append(matched.group());
 				} else if (escaped == 0x22 || escaped == 0x27 || escaped == 0x5c) {
 					// single-quote, apostrophe, backslash - escape these
 					out.append('\\');
